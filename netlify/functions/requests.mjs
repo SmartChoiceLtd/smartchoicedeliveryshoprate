@@ -65,6 +65,7 @@ async function alertOffice(shop, saved, total) {
       from: 'requests@smartchoicedelivery.ca', to: ALERT_TO,
       subject: 'Delivery request: ' + shop.code + ' (' + total + ')',
       html: '<div style="font-family:Arial,sans-serif;font-size:15px"><p><strong>' + esc(shop.name) + '</strong> sent ' + total + ' delivery request' + (total === 1 ? '' : 's') + ':</p><ul>' + lines + '</ul><p><a href="https://quotes.smartchoicedelivery.ca/requests.html">Open the request list</a></p></div>',
+      text: 'New delivery request: ' + shop.code + ' sent ' + total + (saved.some(r => r.after_cutoff) ? ' (AFTER CUT-OFF)' : '') + '. quotes.smartchoicedelivery.ca/requests.html', // short text for a phone email-to-text address
     });
   } catch (e) { console.error('request alert failed:', e.message); }
 }
