@@ -87,6 +87,48 @@ async function lockLog(recs, entry) {
   }
 }
 
+
+// ---- Manual delivery notice ----------------------------------------------------------------------------------
+// For an order whose automatic notice was not sent (for example the driver left the shop off and it was added later).
+// Same email as orders.mjs sends at submit time; keep the two in step.
+const escH = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function fmtTime12(t) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  if (!m) return '';
+  const h = parseInt(m[1], 10);
+  return ((h % 12) || 12) + ':' + m[2] + ' ' + (h >= 12 ? 'PM' : 'AM');
+}
+async function sendNoticeNow(order, photoDataUrl) {
+  if (!process.env.RESEND_API_KEY) throw new Error('Email is not set up (no RESEND_API_KEY).');
+  if (!order.shop_code) throw new Error('This order has no shop. Set the shop first.');
+  const code = String(order.shop_code).toUpperCase();
+  const store = getStore('flower-shops');
+  const { blobs } = await store.list();
+  const shops = (await Promise.all(blobs.map(b => store.get(b.key, { type: 'json' })))).filter(Boolean);
+  const shop = shops.find(s => s.name && String(s.name).split(' ')[0].toUpperCase() === code);
+  if (!shop) throw new Error('No shop found with code ' + code + '.');
+  if (!shop.notify_enabled || !shop.notify_email) throw new Error(shop.name + ' does not have delivery notices turned on (Admin > Shops > Edit).');
+  const when = fmtTime12(order.delivery_time) || (order.received_at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(order.received_at)).replace(/\./g, '').toUpperCase() : '');
+  const statuses = Array.isArray(order.delivery_status) ? order.delivery_status.join(', ') : (order.delivery_status || '');
+  const rows = [
+    ['Recipient', order.name], ['Address', (order.unit ? order.unit + ' - ' : '') + (order.address || '')],
+    ['Your order #', order.order_id], ['Delivered', (order.date || '') + (when ? ' at ' + when : '')],
+    ['How', statuses], ['Left with neighbour at', order.neighboured_to || ''], ['Received by', order.accepted_by || ''],
+  ].filter(r => r[1]);
+  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">' +
+    '<p>Your delivery to <strong>' + escH(order.name || 'your customer') + '</strong> has been completed.</p>' +
+    '<table style="border-collapse:collapse">' + rows.map(r => '<tr><td style="padding:3px 14px 3px 0;color:#666">' + escH(r[0]) + '</td><td style="padding:3px 0">' + escH(r[1]) + '</td></tr>').join('') + '</table>' +
+    (photoDataUrl ? '<p style="color:#666">Delivery photo attached.</p>' : '') +
+    '<p style="color:#666">Smart Choice Delivery &middot; 403 880 9822 &middot; text is best</p></div>';
+  const msg = { from: 'delivery@smartchoicedelivery.ca', to: shop.notify_email, reply_to: 'smartchoicedelivery@yahoo.com', subject: 'Delivered: ' + (order.name || 'delivery') + (order.address ? ' - ' + order.address : ''), html };
+  const pm = /^data:image\/(\w+);base64,(.+)$/.exec(photoDataUrl || '');
+  if (pm) msg.attachments = [{ filename: 'delivery-photo.' + (pm[1] === 'jpeg' ? 'jpg' : pm[1]), content: pm[2] }];
+  const { Resend } = await import('resend');
+  const result = await new Resend(process.env.RESEND_API_KEY).emails.send(msg);
+  if (result && result.error) throw new Error(result.error.message || JSON.stringify(result.error));
+  return shop.notify_email;
+}
+
 export default async (req) => {
   const username = await requireAuth(req);
   if (!username) return json({ error: 'Not authenticated' }, 401);
@@ -99,6 +141,24 @@ export default async (req) => {
     const order = await store.get(id, { type: 'json' });
     if (!order) return json({ error: 'Order not found' }, 404);
     return json(order);
+  }
+
+  if (req.method === 'POST' && url.searchParams.get('action') === 'notice') {
+    const order = await store.get(id, { type: 'json' });
+    if (!order) return json({ error: 'Order not found' }, 404);
+    let photo = '';
+    if (order.has_photo) { try { photo = (await getStore('flower-order-photos').get(id, { type: 'text' })) || ''; } catch (e) { photo = ''; } }
+    try {
+      const to = await sendNoticeNow(order, photo);
+      order.notice_sent_at = new Date().toISOString();
+      order.notice_to = to;
+      order.notice_manual_by = username;
+      delete order.notice_error;
+      await store.setJSON(id, order);
+      return json(order);
+    } catch (e) {
+      return json({ error: String(e.message || e).slice(0, 300) }, 400);
+    }
   }
 
   if (req.method === 'PUT') {
