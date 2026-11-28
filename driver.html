@@ -978,7 +978,9 @@ function updatePay() {
   document.getElementById('payPreview').hidden = false;
 }
 
+var zoneSeq = 0; // each zone lookup gets a number; a slow answer from an older lookup is ignored (for example after the driver switches tab)
 function lookupZone(address, placeLat, placeLng) {
+  var mySeq = ++zoneSeq;
   if (activeQuote && deliveryType === 'events') { document.getElementById('zoneLoading').hidden = true; applyQuoteZone(); return; }
   document.getElementById('zoneResult').hidden = true;
   document.getElementById('zoneLoading').hidden = false;
@@ -1018,6 +1020,7 @@ function lookupZone(address, placeLat, placeLng) {
   fetch('/api/suggest-zone-v2?' + params)
     .then(function(r) { return r.json(); })
     .then(function(data) {
+      if (mySeq !== zoneSeq) return;
       document.getElementById('zoneLoading').hidden = true;
       if (data.suggested) {
         // City bakery shops: an in-city delivery is billed at the bakery flat rate instead of the community zone.
@@ -1033,6 +1036,7 @@ function lookupZone(address, placeLat, placeLng) {
       }
     })
     .catch(function() {
+      if (mySeq !== zoneSeq) return;
       document.getElementById('zoneLoading').hidden = true;
       document.getElementById('zoneManual').hidden = false;
       buildZoneButtons(null);
@@ -1737,6 +1741,12 @@ async function init() {
       if (addrNow) {
         if (!formattedAddress) formattedAddress = addrNow;
         lookupZone(addrNow, lastPlaceLat === null ? undefined : lastPlaceLat, lastPlaceLng === null ? undefined : lastPlaceLng);
+      }
+      // Wholesale with nothing to look up yet (no address typed): the zone area used to stay empty, so there was no zone box at all.
+      // Show the zone buttons so a zone can always be picked. A picked shop or a typed address replaces them with the automatic zone.
+      if (deliveryType === 'wholesale' && document.getElementById('zoneResult').hidden && document.getElementById('zoneManual').hidden && document.getElementById('zoneLoading').hidden) {
+        document.getElementById('zoneManual').hidden = false;
+        buildZoneButtons(null);
       }
       refreshPhotoUI(); // the red "photo required" note must follow the tab you are now on
     });
