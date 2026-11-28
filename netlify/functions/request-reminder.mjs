@@ -54,7 +54,9 @@ export async function runReminders({ now = new Date(), send } = {}) {
       (shops[c].rows.length > 12 ? '<li>...and ' + (shops[c].rows.length - 12) + ' more</li>' : '') + '</ul>').join('') +
     '<p><a href="https://quotes.smartchoicedelivery.ca/requests.html">Open the request list</a></p>' +
     '<p style="color:#666;font-size:13px">Reminder only. It stops once a request is accepted, sent to drivers, done or cancelled.</p></div>';
-  const msg = { from: 'requests@smartchoicedelivery.ca', to: ALERT_TO, subject: 'Reminder: ' + due.length + ' delivery request' + (due.length === 1 ? '' : 's') + ' waiting', html };
+  // Short plain-text version: this is what a phone's email-to-text address (for example 4035551234@msg.telus.com) turns into the text message.
+  const text = 'Reminder: ' + due.length + ' delivery request' + (due.length === 1 ? '' : 's') + ' waiting (' + Object.keys(shops).map(c => c + ' ' + shops[c].rows.length).join(', ') + '). quotes.smartchoicedelivery.ca/requests.html';
+  const msg = { from: 'requests@smartchoicedelivery.ca', to: ALERT_TO, subject: 'Reminder: ' + due.length + ' delivery request' + (due.length === 1 ? '' : 's') + ' waiting', html, text };
   if (send) await send(msg);
   else {
     if (!process.env.RESEND_API_KEY) return { skipped: 'no RESEND_API_KEY' };
