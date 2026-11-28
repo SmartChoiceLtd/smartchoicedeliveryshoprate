@@ -13,7 +13,7 @@ import { getStore } from '@netlify/blobs';
 const CUTOFF_HOUR = 14; // same-day cut-off, Calgary time
 const MAX_PER_POST = 40;
 const STATUSES = ['new', 'accepted', 'done', 'cancelled'];
-const ALERT_TO = process.env.REQUEST_ALERT_EMAIL || 'smartchoicedelivery@yahoo.com';
+const ALERT_TO = (process.env.REQUEST_ALERT_EMAIL || 'smartchoicedelivery@yahoo.com').split(',').map(s => s.trim()).filter(Boolean); // one address or several, separated by commas
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
