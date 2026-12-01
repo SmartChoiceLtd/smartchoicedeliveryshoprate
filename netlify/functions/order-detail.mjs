@@ -213,6 +213,11 @@ export default async (req) => {
         const codeChanged = newCode !== String(existing.shop_code || '').trim().toUpperCase();
         const storedName = existing.shop_full || existing.shop || '';
         const nameMismatch = !!storedName && codeOfName(storedName) !== newCode;
+        if (codeChanged) {
+          // A delivery notice already sent went to the OLD shop. Keep that as history but do not let it pass for a notice to the new shop.
+          if (existing.notice_sent_at) updated.notice_prev = { shop: String(existing.shop_code || '').toUpperCase(), to: existing.notice_to || '', at: existing.notice_sent_at };
+          delete updated.notice_sent_at; delete updated.notice_to; delete updated.notice_manual_by; delete updated.notice_error;
+        }
         if (codeChanged || nameMismatch) {
           try {
             const name = await nameForCode(newCode);
