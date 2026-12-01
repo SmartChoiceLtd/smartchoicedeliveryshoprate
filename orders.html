@@ -546,7 +546,7 @@ function loadDriverList() {
 function showNoticeStatus(o) {
 var st = document.getElementById('ovNoticeStatus'), bt = document.getElementById('ovNoticeBtn');
 if (o.notice_sent_at) { st.textContent = 'Confirmation emailed to ' + (o.notice_to || 'the shop') + ' on ' + String(o.notice_sent_at).slice(0, 10) + (o.notice_manual_by ? ' (sent by the office)' : '') + '.'; bt.textContent = 'Resend confirmation'; }
-else { st.textContent = o.notice_error ? 'Confirmation failed when entered: ' + o.notice_error : 'No confirmation has been emailed for this order.'; bt.textContent = 'Email confirmation to shop'; }
+else { st.textContent = (o.notice_prev ? 'An earlier confirmation went to ' + (o.notice_prev.shop || 'the old shop') + (o.notice_prev.to ? ' (' + o.notice_prev.to + ')' : '') + ' on ' + String(o.notice_prev.at).slice(0, 10) + ', before the shop was changed. ' : '') + (o.notice_error ? 'Confirmation failed when entered: ' + o.notice_error : 'Nothing has been sent to ' + (o.shop_code || 'the shop') + ' yet.'); bt.textContent = 'Email confirmation to shop'; }
 }
 document.addEventListener('click', function(e) {
 if (!e.target || e.target.id !== 'ovNoticeBtn') return;
@@ -684,6 +684,17 @@ applyFilters();
 // wholesaler it blanks the name (rather than keep the old shop's) - say so, so a typo
 // doesn't pass unnoticed.
 var codeChanged = before && String(before.shop_code || '').toUpperCase() !== String(updated.shop_code || '').toUpperCase();
+if (codeChanged && updated.notice_prev && updated.shop_code && updated.shop_full !== '') {
+  setTimeout(function() {
+    if (!confirm('A confirmation already went to ' + updated.notice_prev.shop + ' before this correction.\n\nSend the confirmation to ' + updated.shop_code + ' now?')) return;
+    fetch('/api/orders/' + encodeURIComponent(updated.id) + '?action=notice', { method: 'POST' }).then(function(res) {
+      return res.json().catch(function() { return {}; }).then(function(b) { if (!res.ok) throw new Error(b.error || ('Status ' + res.status)); return b; });
+    }).then(function(sent) {
+      var k = allOrders.findIndex(function(x){ return x.id === sent.id; }); if (k >= 0) allOrders[k] = sent;
+      alert('Confirmation emailed to ' + (sent.notice_to || updated.shop_code) + '.');
+    }).catch(function(err) { alert('Not sent: ' + err.message); });
+  }, 50);
+}
 if (codeChanged && updated.shop_code && updated.shop_full === '') {
   alert('Saved. No shop or wholesaler uses the code "' + updated.shop_code + '", so the shop name was left blank. If that is a typo, open Override again to fix it.');
 }
