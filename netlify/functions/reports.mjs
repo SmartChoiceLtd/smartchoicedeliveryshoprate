@@ -120,8 +120,11 @@ export default async (req) => {
   // large the store grows.
   const targetWeekEnd = period === 'day' ? weekEndingSunday(weekEnd) : weekEnd;
   const weekBoundsForFetch = getWeekRange(targetWeekEnd);
-  const fetchStartMs = new Date(weekBoundsForFetch.start + 'T00:00:00').getTime();
-  const fetchEndMs = new Date(weekBoundsForFetch.end + 'T23:59:59').getTime();
+  // Pad the key-timestamp window like the Orders page, the export and the QuickBooks export do: a delivery entered a few days late,
+  // or whose date was corrected afterwards, is filed under a different week's key and was missed when this window was the week alone.
+  // The exact date check below still decides what is in the report.
+  const fetchStartMs = new Date(weekBoundsForFetch.start + 'T00:00:00').getTime() - 86400000;
+  const fetchEndMs = new Date(weekBoundsForFetch.end + 'T23:59:59').getTime() + 7 * 86400000;
 
   const { blobs: newFormatBlobs } = await store.list({ prefix: `order_${targetWeekEnd}_` });
   const { blobs: allBlobs } = await store.list();
