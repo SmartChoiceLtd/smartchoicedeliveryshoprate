@@ -189,6 +189,22 @@ export default async (req) => {
       const dd = String(body.date || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dd) || isNaN(new Date(dd + 'T12:00:00Z')) || new Date(dd + 'T12:00:00Z').toISOString().slice(0, 10) !== dd) return json({ error: 'Date must be a real day in the form YYYY-MM-DD' }, 400);
       body.date = dd;
+      // Reports, pay and exports find an order by the week in its key, or (if it was filed under another week) by when it was created, up to
+      // 7 days after the week ends. A date moved further out than that would drop the order out of every report, so refuse it.
+      if (dd !== String(existing.date || '').slice(0, 10)) {
+        const km = /^order_(?:(\d{4}-\d{2}-\d{2})_)?(\d+)_/.exec(id);
+        if (km) {
+          const t = new Date(dd + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
+          const newWeekEnd = t.toISOString().slice(0, 10);
+          if (km[1] !== newWeekEnd) {
+            const s = new Date(newWeekEnd + 'T12:00:00Z'); s.setUTCDate(s.getUTCDate() - 6);
+            const created = parseInt(km[2], 10);
+            if (created < new Date(s.toISOString().slice(0, 10) + 'T00:00:00Z').getTime() - 86400000 || created > new Date(newWeekEnd + 'T23:59:59Z').getTime() + 7 * 86400000) {
+              return json({ error: 'This order was entered too long before or after ' + dd + ' to move it there; it would drop out of the reports for that week. Delete it and enter it again with the right date.' }, 400);
+            }
+          }
+        }
+      }
     }
     if (body.order_id !== undefined) {
       const oid = String(body.order_id == null ? '' : body.order_id).replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 60);
