@@ -419,7 +419,8 @@ async function getWeekOrdersByDriver(week_end) {
     const match = b.key.match(/^order_(?:\d{4}-\d{2}-\d{2}_)?(\d+)_/);
     if (!match) return false;
     const ts = parseInt(match[1]);
-    return ts >= bounds.start.getTime() && ts <= bounds.end.getTime();
+    // padded like the Orders page and the exports: a late-entered or re-dated delivery is filed under another week's key (the exact date check below decides)
+    return ts >= bounds.start.getTime() - 86400000 && ts <= bounds.end.getTime() + 7 * 86400000;
   });
   timings.old_format_count = oldFormatCandidates.length;
 
