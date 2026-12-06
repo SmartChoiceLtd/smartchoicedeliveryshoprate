@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order Counts</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;margin:16px;color:#222}
+h1{font-size:20px;margin:0 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:12px}
+label{font-size:12px;color:#555;display:block}
+input,button{font-size:15px;padding:6px 8px}
+button{cursor:pointer}
+.wrap{overflow:auto;max-height:75vh;border:1px solid #ddd}
+table{border-collapse:collapse;font-size:14px}
+th,td{border:1px solid #e3e3e3;padding:4px 8px;text-align:center;white-space:nowrap}
+th{background:#f4f4f4;position:sticky;top:0}
+td:first-child,th:first-child{position:sticky;left:0;background:#f9f9f9;text-align:left;font-weight:600}
+tr.tot td{font-weight:700;background:#f4f4f4}
+td.z{color:#bbb}
+#msg{margin:8px 0;color:#555}
+</style></head><body>
+<h1>Order Counts by Day / Shop</h1>
+<div class="bar">
+<div><label>From</label><input type="date" id="from"></div>
+<div><label>To</label><input type="date" id="to"></div>
+<button id="go">Run</button><button id="csv">Download CSV</button>
+</div>
+<div id="msg"></div>
+<div class="wrap"><table id="t"></table></div>
+<script>
+(function(){
+  var pad=function(n){return String(n).padStart(2,'0')};
+  var now=new Date();
+  document.getElementById('from').value=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-01';
+  document.getElementById('to').value=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  function q(){return '?from='+document.getElementById('from').value+'&to='+document.getElementById('to').value}
+  function run(){
+    var msg=document.getElementById('msg'),t=document.getElementById('t');
+    msg.textContent='Loading...';t.innerHTML='';
+    fetch('/api/order-counts'+q(),{credentials:'same-origin'}).then(function(r){
+      if(r.status===401){location.href='/login.html';throw new Error('Please sign in');}
+      return r.json();
+    }).then(function(d){
+      if(d.error){msg.textContent=d.error;return;}
+      msg.textContent=d.total+' orders, '+d.from+' to '+d.to;
+      var h='<tr><th>Date</th>'+d.shops.map(function(s){return '<th>'+s+'</th>'}).join('')+'<th>Total</th></tr>';
+      d.days.forEach(function(day){
+        var dt=0;
+        var cells=d.shops.map(function(s){var n=d.counts[day][s]||0;dt+=n;return n?'<td>'+n+'</td>':'<td class="z">·</td>'}).join('');
+        var wd=new Date(day+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'});
+        h+='<tr><td>'+wd+'</td>'+cells+'<td><b>'+dt+'</b></td></tr>';
+      });
+      h+='<tr class="tot"><td>Total</td>'+d.shops.map(function(s){return '<td>'+d.shopTotals[s]+'</td>'}).join('')+'<td>'+d.total+'</td></tr>';
+      t.innerHTML=h;
+    }).catch(function(e){msg.textContent=e.message});
+  }
+  document.getElementById('go').onclick=run;
+  document.getElementById('csv').onclick=function(){location.href='/api/order-counts'+q()+'&format=csv'};
+  run();
+})();
+</script></body></html>
