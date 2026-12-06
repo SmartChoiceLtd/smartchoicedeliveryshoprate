@@ -47,9 +47,16 @@ body.print-pay .print-only{display:block;margin-bottom:8px;font-size:13px;color:
 }
 .print-only{display:none;}
 .pay-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin:18px 0;}.pay-card h2{font-family:Georgia,serif;font-size:16px;margin:0 0 8px;}.pay-wk{border-top:1px solid var(--border);padding:10px 0;font-size:13px;}.pay-wk:first-of-type{border-top:0;}.pay-row{display:flex;justify-content:space-between;gap:10px;color:var(--ink-soft);}.pay-row b{color:var(--ink);}.pay-bal{font-weight:700;margin-top:4px;}.pay-ok{color:var(--green);}.pay-due{color:var(--warm);}
+.photo-btn{margin-top:8px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--accent);cursor:pointer;}
+#photoOverlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;}
+#photoOverlay[hidden]{display:none;}
+#photoOverlay img{max-width:100%;max-height:80vh;border-radius:8px;}
+#photoOverlay .photo-msg{color:#fff;font-size:15px;text-align:center;padding:20px;}
+#photoOverlay .photo-close{margin-top:14px;background:#fff;border:none;border-radius:10px;padding:12px 26px;font-size:16px;font-weight:700;cursor:pointer;}
 </style>
 </head>
 <body>
+<div id="photoOverlay" hidden><div id="photoBox"></div><button type="button" class="photo-close" id="photoClose">Close</button></div>
 
 <div class="topbar">
   <h1>Delivery Summary</h1>
@@ -240,9 +247,27 @@ function render() {
         (status ? ' &bull; ' + esc(status) : '') +
         (o.neighboured_to ? ' &bull; Left with: ' + esc(o.neighboured_to) : '') +
       '</div>' +
+      (photoToday(o) ? '<button type="button" class="photo-btn" data-photo="' + esc(o.id) + '">&#128247; View delivery photo</button>' : '') +
     '</div>';
   }).join('');
 }
+
+// Delivery photo: drivers can open the photo of a delivery they made today (older ones go through the office).
+function photoToday(o) {
+  if (!o || !o.has_photo || !o.id) return false;
+  var t = getToday(), r = String(o.received_at || '');
+  var rd = '';
+  if (r) { var d = new Date(r); if (!isNaN(d.getTime())) rd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  return orderDay(o) === t || rd === t;
+}
+function showPhoto(id) {
+  var ov = document.getElementById('photoOverlay'), box = document.getElementById('photoBox');
+  ov.hidden = false; box.innerHTML = '<div class="photo-msg">Loading photo...</div>';
+  fetch('/api/order-photo/' + encodeURIComponent(id)).then(function(r) { return r.json().then(function(b) { if (!r.ok) throw new Error(b.error || 'No photo'); return b; }); })
+    .then(function(b) { box.innerHTML = ''; var im = document.createElement('img'); im.src = b.photo_data_url; im.alt = 'Delivery photo'; box.appendChild(im); })
+    .catch(function(e) { box.innerHTML = '<div class="photo-msg">Could not load the photo. ' + esc(e.message) + '</div>'; });
+}
+function closePhoto() { document.getElementById('photoOverlay').hidden = true; document.getElementById('photoBox').innerHTML = ''; }
 
 function esc(s) {
   if (!s) return '';
@@ -378,6 +403,13 @@ document.getElementById('dayPicker').addEventListener('change', function() {
   selectedDay = this.value;
   render();
 });
+
+document.getElementById('deliveryList').addEventListener('click', function(e) {
+  var b = e.target.closest ? e.target.closest('[data-photo]') : null;
+  if (b) showPhoto(b.getAttribute('data-photo'));
+});
+document.getElementById('photoClose').addEventListener('click', closePhoto);
+document.getElementById('photoOverlay').addEventListener('click', function(e) { if (e.target === this) closePhoto(); });
 
 init();
 </script>
