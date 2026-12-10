@@ -1112,6 +1112,21 @@ function renderShopDropdown(search) {
         formattedAddress = addr;
         var wResult = getWholesaleZoneForShop(shop);
         setZone(wResult.zone, wResult.zone + ' - auto from ' + shop.name, false, null, wResult.distanceKm);
+      } else if (!(activeQuote && deliveryType === 'events')) {
+        // The shop was picked after the address: the zone was worked out without it. City bakery shops show their
+        // flat-rate zone (BAKP, BAKV, BAKS) instead of the community C1-C5; switching to another shop puts it back.
+        var addrNow2 = formattedAddress || document.getElementById('fAddress').value.trim();
+        var bakNow = BAKERY_SHOP_ZONE[String(shop.name || '').split(' ')[0].toUpperCase()];
+        var onBakery = Object.keys(BAKERY_DRIVER).indexOf(selectedZone) >= 0;
+        if (addrNow2) {
+          if (bakNow && rates[bakNow] && /^C[1-5]$/.test(selectedZone)) {
+            setZone(bakNow, bakNow + ' - bakery flat rate (in city)', false, matchedCommunity, matchedDistanceKm);
+          } else if (!bakNow && onBakery) {
+            lookupZone(addrNow2, lastPlaceLat === null ? undefined : lastPlaceLat, lastPlaceLng === null ? undefined : lastPlaceLng);
+          } else if (bakNow && onBakery && selectedZone !== bakNow) {
+            lookupZone(addrNow2, lastPlaceLat === null ? undefined : lastPlaceLat, lastPlaceLng === null ? undefined : lastPlaceLng);
+          }
+        }
       }
     });
   });
