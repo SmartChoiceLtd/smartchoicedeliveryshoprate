@@ -48,6 +48,13 @@ function isEventZoneCode(zoneCode) {
   return !!zoneCode && EVENT_ZONE_CODES.includes(zoneCode.toUpperCase());
 }
 
+// City bakery flat-rate zones (set by driver.html for in-city bakery shop orders). Like event codes, they are
+// authoritative as entered: the address matcher must not turn them back into a community zone (C1-C5).
+const BAKERY_ZONE_CODES = ['BAKV', 'BAKS', 'BAKP'];
+function isBakeryZoneCode(zoneCode) {
+  return !!zoneCode && BAKERY_ZONE_CODES.includes(String(zoneCode).toUpperCase());
+}
+
 // Returns the Sunday (YYYY-MM-DD) that ends the Mon-Sun week containing
 // the given date. Embedded directly in each order's storage key so a
 // specific week's orders can be found via a fast, server-side prefix
@@ -299,7 +306,7 @@ export default async (req) => {
       } else {
         zoneSource = 'needs_review';
       }
-    } else if (isEventZoneCode(enteredZoneCode)) {
+    } else if (isEventZoneCode(enteredZoneCode) || isBakeryZoneCode(enteredZoneCode)) {
       // Event-type code (SPEC/WED/WEDO/FUN/FUNO) - authoritative as entered,
       // never re-suggested/overwritten. Still look up the address for its
       // community name (for tracking/reports), but ignore any suggested
@@ -355,7 +362,7 @@ export default async (req) => {
 
     // Flag if manual zone differs from suggestion
     const zoneConflict = !isWholesale &&
-      !isEventZoneCode(enteredZoneCode) &&
+      !isEventZoneCode(enteredZoneCode) && !isBakeryZoneCode(enteredZoneCode) &&
       zoneSuggestion?.suggested &&
       enteredZoneCode &&
       zoneSuggestion.suggested !== enteredZoneCode &&
