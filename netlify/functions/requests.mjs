@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { sendAlertSms } from './sms.mjs';
+import { sendAlertSms } from '../lib/sms.mjs';
 
 // Delivery requests from shops, through a private link per shop (no login for the shop; the link's token says who they are).
 //   GET   /api/requests?token=T                 (shop link)  shop name + that shop's own recent and upcoming requests
