@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs';
+import { sendAlertSms } from '../lib/sms.mjs';
 
 // Delivery requests from shops, through a private link per shop (no login for the shop; the link's token says who they are).
 //   GET   /api/requests?token=T                 (shop link)  shop name + that shop's own recent and upcoming requests
@@ -60,6 +61,7 @@ async function alertOffice(shop, saved, total) {
     const lines = saved.slice(0, 15).map(r => '<li><strong>' + esc(r.date) + '</strong> ' + esc(r.name) + ', ' + esc((r.unit ? r.unit + ' - ' : '') + r.address) +
       (r.time_pref && r.time_pref !== 'Anytime' ? ' <em>(' + esc(r.time_pref + (r.time_note ? ' ' + r.time_note : '')) + ')</em>' : '') +
       (r.after_cutoff ? ' <strong style="color:#B8472B">AFTER CUT-OFF</strong>' : '') + '</li>').join('') + (total > 15 ? '<li>...and ' + (total - 15) + ' more</li>' : '');
+    await sendAlertSms('New delivery request: ' + shop.code + ' sent ' + total + (saved.some(r => r.after_cutoff) ? ' (AFTER CUT-OFF)' : '') + '. quotes.smartchoicedelivery.ca/requests.html'); // text message too, if an SMS account is set up
     const { Resend } = await import('resend');
     await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'requests@smartchoicedelivery.ca', to: ALERT_TO,
