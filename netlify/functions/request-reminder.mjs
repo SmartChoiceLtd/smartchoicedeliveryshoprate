@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { sendAlertSms } from '../lib/sms.mjs';
+import { sendAlertSms } from './sms.mjs';
 
 // Reminder for delivery requests nobody has acted on. Runs every 15 minutes (UTC clock; the Calgary hour is checked below).
 // A request still marked "new" gets an email reminder:
