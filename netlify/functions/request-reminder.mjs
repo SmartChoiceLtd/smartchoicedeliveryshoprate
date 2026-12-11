@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs';
+import { sendAlertSms } from '../lib/sms.mjs';
 
 // Reminder for delivery requests nobody has acted on. Runs every 15 minutes (UTC clock; the Calgary hour is checked below).
 // A request still marked "new" gets an email reminder:
@@ -59,6 +60,7 @@ export async function runReminders({ now = new Date(), send } = {}) {
   const msg = { from: 'requests@smartchoicedelivery.ca', to: ALERT_TO, subject: 'Reminder: ' + due.length + ' delivery request' + (due.length === 1 ? '' : 's') + ' waiting', html, text };
   if (send) await send(msg);
   else {
+    await sendAlertSms(text); // text message too, if an SMS account is set up (never throws)
     if (!process.env.RESEND_API_KEY) return { skipped: 'no RESEND_API_KEY' };
     const { Resend } = await import('resend');
     const result = await new Resend(process.env.RESEND_API_KEY).emails.send(msg);
