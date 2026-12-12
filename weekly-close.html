@@ -75,7 +75,7 @@ async function run(){
   $('hero').innerHTML='<div class="hero todo">Checking…</div>'; $('list').innerHTML='';
   var res=await Promise.all([
     getJson('/api/orders?week_end='+we).catch(function(e){return {err:e};}),
-    getJson('/api/stops?status=pending').catch(function(e){return {err:e};}),
+    getJson('/api/stops?days=60&status=pending').catch(function(e){return {err:e};}),
     getJson('/api/send-driver-pay?action=week_totals&week_end='+we).catch(function(e){return {err:e};}),
     getJson('/api/pay-ledger?week_end='+we).catch(function(e){return {err:e};}),
     getJson('/api/backup').catch(function(e){return {err:e};}),
