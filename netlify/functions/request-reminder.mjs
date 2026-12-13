@@ -83,4 +83,5 @@ export default async () => {
   try { const out = await runReminders(); if (out.sent) console.log('request reminder sent for', out.sent); }
   catch (e) { console.error('request reminder failed:', e.message); }
 };
-export const config = { schedule: '*/15 * * * *' };
+// Runs every 15 minutes, but only from about 5 AM to 10 PM Calgary time (UTC hours 12-04). The Calgary quiet-hours check above still decides what is sent.
+export const config = { schedule: '*/15 12-23,0-4 * * *' };
