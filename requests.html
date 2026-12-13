@@ -194,7 +194,8 @@ document.addEventListener('click', async function(e){
   } catch (err) { alert(err.message); b.disabled = false; }
 });
 document.getElementById('shopSel').onchange = render;
-load(); setInterval(load, 30000);
+load(); setInterval(function(){ if (!document.hidden) load(); }, 120000); // every 2 minutes, and not at all while the tab is hidden
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); }); // catch up the moment the tab is shown again
 </script>
 </body>
 </html>
