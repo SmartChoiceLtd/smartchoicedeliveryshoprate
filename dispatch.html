@@ -394,7 +394,7 @@ function loadFromRequests(){
 fetch('/api/auth?action=check').then(function(r){return r.json();}).then(function(d){
   if(!d.authenticated){location.href='/login.html?redirect='+encodeURIComponent(location.pathname);return;}
   wireRoster(); loadShops().then(function(){ if(loadFromRequests()) rank(); }); rosterCall().then(function(){ return loadBoard(); }).catch(function(){ loadBoard(); }); loadOffers();
-  setInterval(function(){ if(!document.hidden){ rosterCall().then(loadBoard).catch(function(){}); loadOffers(); } },30000);
+  setInterval(function(){ if(!document.hidden){ rosterCall().then(loadBoard).catch(function(){}); loadOffers(); } },90000);
 }).catch(function(){location.href='/login.html?redirect='+encodeURIComponent(location.pathname);});
 </script>
 </body>
