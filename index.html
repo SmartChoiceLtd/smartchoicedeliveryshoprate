@@ -213,21 +213,21 @@ function getZoneColor(code){
 }
 // Named towns - each gets a colored pin on the map
 const NAMED_TOWNS=[
-  {name:'Airdrie',zone:'OUT1',lat:51.2920,lng:-114.0144,radiusKm:8,color:'#4CAF50'},
-  {name:'Cochrane',zone:'OUT1',lat:51.1897,lng:-114.4672,radiusKm:8,color:'#4CAF50'},
-  {name:'Chestermere',zone:'OUT1',lat:51.0487,lng:-113.8225,radiusKm:7,color:'#4CAF50'},
-  {name:'Okotoks',zone:'OUT1',lat:50.7258,lng:-113.9758,radiusKm:8,color:'#4CAF50'},
-  {name:'Bragg Creek',zone:'BRG',lat:50.9500,lng:-114.5700,radiusKm:7,color:'#6D4C41'},
-  {name:'Harmony',zone:'HAR',lat:51.1130,lng:-114.3930,radiusKm:4,color:'#7B1FA2'},
-  {name:'Strathmore',zone:'OUT1',lat:51.0378,lng:-113.4003,radiusKm:8,color:'#4CAF50'},
-  {name:'High River',zone:'OUT1',lat:50.5808,lng:-113.8747,radiusKm:8,color:'#4CAF50'},
-  {name:'Kananaskis',zone:'OUT2',lat:50.9311,lng:-115.0986,radiusKm:15,color:'#2196F3'},
-  {name:'Canmore',zone:'OUT2',lat:51.0894,lng:-115.3582,radiusKm:8,color:'#2196F3'},
-  {name:'Banff',zone:'OUT3',lat:51.1784,lng:-115.5708,radiusKm:10,color:'#1565C0'},
-  {name:'Lake Louise',zone:'OUT4',lat:51.4254,lng:-116.1773,radiusKm:12,color:'#0D47A1'},
+  {name:'Airdrie',code:'AIR',zone:'OUT1',lat:51.2920,lng:-114.0144,radiusKm:8,color:'#4CAF50'},
+  {name:'Cochrane',code:'COC',zone:'OUT1',lat:51.1897,lng:-114.4672,radiusKm:8,color:'#4CAF50'},
+  {name:'Chestermere',code:'CHE',zone:'OUT1',lat:51.0487,lng:-113.8225,radiusKm:7,color:'#4CAF50'},
+  {name:'Okotoks',code:'OKO',zone:'OUT1',lat:50.7258,lng:-113.9758,radiusKm:8,color:'#4CAF50'},
+  {name:'Bragg Creek',code:'BRG',zone:'BRG',lat:50.9500,lng:-114.5700,radiusKm:7,color:'#6D4C41'},
+  {name:'Harmony',code:'HAR',zone:'HAR',lat:51.1130,lng:-114.3930,radiusKm:4,color:'#7B1FA2'},
+  {name:'Strathmore',code:'STR',zone:'OUT1',lat:51.0378,lng:-113.4003,radiusKm:8,color:'#4CAF50'},
+  {name:'High River',code:'HRV',zone:'OUT1',lat:50.5808,lng:-113.8747,radiusKm:8,color:'#4CAF50'},
+  {name:'Kananaskis',code:'KAN',zone:'OUT2',lat:50.9311,lng:-115.0986,radiusKm:15,color:'#2196F3'},
+  {name:'Canmore',code:'CAN',zone:'OUT2',lat:51.0894,lng:-115.3582,radiusKm:8,color:'#2196F3'},
+  {name:'Banff',code:'BNF',zone:'OUT3',lat:51.1784,lng:-115.5708,radiusKm:10,color:'#1565C0'},
+  {name:'Lake Louise',code:'LKL',zone:'OUT4',lat:51.4254,lng:-116.1773,radiusKm:12,color:'#0D47A1'},
   // Border communities that sit outside the Calgary community map: without these they fell through to the distance band (HPT quoted as OUT2).
-  {name:'Heritage Pointe',zone:'HPT',lat:50.8410,lng:-114.0040,radiusKm:3.5,color:'#88C08A'},
-  {name:'Redwood Meadows',zone:'RWM',lat:50.9880,lng:-114.5090,radiusKm:3,color:'#7A5C3E'}
+  {name:'Heritage Pointe',code:'HPT',zone:'HPT',lat:50.8410,lng:-114.0040,radiusKm:3.5,color:'#88C08A'},
+  {name:'Redwood Meadows',code:'RWM',zone:'RWM',lat:50.9880,lng:-114.5090,radiusKm:3,color:'#7A5C3E'}
 ];
 
 // Wholesale config
@@ -302,6 +302,9 @@ function defaultPrices(){return{C1:13,C2:14.50,C3:16.5,C4:18.5,C5:14.95,TSA:14.9
 // Shop price for a zone; zones a shop has no price for yet (e.g. HAR, BRG) fall back to the Rate Table shop rate.
 const ZONE_FALLBACK_PRICE={HPT:25,RWM:37}; // used only when neither the shop nor the Rate Table has a price for the zone
 function zonePriceFor(shop,zone){const v=shop.zonePrices&&shop.zonePrices[zone];if(v!==undefined&&v!==null)return v;const r=state.rates&&state.rates[zone];if(r&&Number(r.srate)>0)return Number(r.srate);return ZONE_FALLBACK_PRICE[zone]||0;}
+// A named town is priced from the Rate Table's code for that town (AIR, COC, ...), the same number the delivery is billed at.
+// A price typed in for that shop and town (townPrices) still wins; the old OUT1-OUT4 zone price is only the last fallback.
+function townBasePrice(shop,town){const r=state.rates&&state.rates[town.code];if(r&&Number(r.srate)>0)return Number(r.srate);return zonePriceFor(shop,town.zone);}
 function defaultTownPrices(){const p={};NAMED_TOWNS.forEach(t=>{p[t.name]=null;});return p;}
 function seedCommunityZones(shop){if(!shop.communityZones)shop.communityZones={};if(!shop.townPrices)shop.townPrices=defaultTownPrices();state.communities.forEach(c=>{if(!c.centroid||(c.name in shop.communityZones))return;const km=haversineKm({lat:shop.lat,lng:shop.lng},c.centroid);shop.communityZones[c.name]=bandForDistance(km);});}
 function getSelectedShop(){return state.shops.find(s=>s.id===state.selectedShopId)||null;}
@@ -568,7 +571,7 @@ function drawTownPins(){
   state.townMarkers=[];
   const shop=getSelectedShop();
   NAMED_TOWNS.forEach(town=>{
-    const retailPrice=shop?(shop.townPrices&&shop.townPrices[town.name]!=null?shop.townPrices[town.name]:zonePriceFor(shop,town.zone)):null;
+    const retailPrice=shop?(shop.townPrices&&shop.townPrices[town.name]!=null?shop.townPrices[town.name]:townBasePrice(shop,town)):null;
     const marker=new google.maps.Marker({
       map:state.map,
       position:{lat:town.lat,lng:town.lng},
@@ -580,7 +583,7 @@ function drawTownPins(){
     marker.addListener('click',()=>{
       const content=document.createElement('div');
       content.className='iw';
-      const price=shop?(shop.townPrices&&shop.townPrices[town.name]!=null?shop.townPrices[town.name]:zonePriceFor(shop,town.zone)):'-';
+      const price=shop?(shop.townPrices&&shop.townPrices[town.name]!=null?shop.townPrices[town.name]:townBasePrice(shop,town)):'-';
       const wsPrice=shop?calcWholesalePrice(Number(price),1,false):'-';
       content.innerHTML=`<div class="iw-title">${escapeHtml(town.name)}</div><div class="iw-row">Zone: <strong>${town.zone}</strong></div><div class="iw-row">Retail: <strong>$${Number(price).toFixed(2)}</strong></div><div class="iw-row">Wholesale (1 pc): <strong>$${Number(wsPrice).toFixed(2)}</strong></div>`;
       if(state.infoWindow)state.infoWindow.close();
@@ -737,26 +740,30 @@ async function generateQuote(){
     const town=findNamedTown(dest);
     if(town){
       const flat=shop.townPrices&&shop.townPrices[town.name]!=null?shop.townPrices[town.name]:null;
-      const retailPrice=flat!==null?flat:(zonePriceFor(shop,town.zone));
+      const retailPrice=flat!==null?flat:(townBasePrice(shop,town));
       const funoHit=evKind==='funeral'&&(funoPick!==''||FUNO_PATTERNS.some(r=>r.test(funoName)||r.test(dest.address)));
       const wedding=isWedding?calcEventPrice(evKind,pieces,false,retailPrice,evPeople,evHours,funoHit,evQuoted):null;
       const finalPrice=isWedding?wedding.total:isWholesale?calcWholesalePrice(retailPrice,pieces,false):retailPrice;
-      renderQuote({shop,dest,label:town.name,sublabel:flat!==null?'flat rate':'zone rate',zoneCode:town.zone,retailPrice,finalPrice,isWholesale,wedding,pieces,isInTown:false});
+      renderQuote({shop,dest,label:town.name,sublabel:flat!==null?'flat rate':'rate table',zoneCode:town.code||town.zone,retailPrice,finalPrice,isWholesale,wedding,pieces,isInTown:false});
       placeQuoteMarkers(shop,dest);return;
     }
 
     // 3. Rural distance fallback
     const driveKm=await drivingDistanceKm(shop,dest);
-    const zoneCode=outerBandForDistance(driveKm);
+    // Anything that is not a defined destination is priced as RURALKM, the way the delivery itself is billed:
+    // base + per-km x driving km, from the rate table. The old OUT1-OUT4 bands are only used if RURALKM has no rate set.
+    const rk=state.rates&&state.rates.RURALKM;
+    const useKm=!!(rk&&Number(rk.srate)>0);
+    const zoneCode=useKm?(driveKm<=100?'RURALKM':null):outerBandForDistance(driveKm);
     if(!zoneCode){
       document.getElementById('quoteResult').innerHTML=`<div class="quote-contact"><strong>Outside standard delivery area</strong><br>${driveKm.toFixed(1)} km driving distance &mdash; beyond standard zones.<br>Please contact the shop directly for a custom quote.</div>`;
       placeQuoteMarkers(shop,dest);return;
     }
-    const retailPrice=shop.zonePrices[zoneCode]||0;
+    const retailPrice=useKm?Math.round((Number(rk.srate)+Number(rk.sperkm||0)*driveKm)*100)/100:(shop.zonePrices[zoneCode]||0);
     const funoHit=evKind==='funeral'&&(funoPick!==''||FUNO_PATTERNS.some(r=>r.test(funoName)||r.test(dest.address)));
     const wedding=isWedding?calcEventPrice(evKind,pieces,false,retailPrice,evPeople,evHours,funoHit,evQuoted):null;
     const finalPrice=isWedding?wedding.total:isWholesale?calcWholesalePrice(retailPrice,pieces,false):retailPrice;
-    renderQuote({shop,dest,label:'Rural / acreage',sublabel:'distance-based',zoneCode,retailPrice,finalPrice,isWholesale,wedding,pieces,driveKm,isInTown:false});
+    renderQuote({shop,dest,label:'Rural / acreage',sublabel:useKm?'rural rate by distance':'distance-based',zoneCode,retailPrice,finalPrice,isWholesale,wedding,pieces,driveKm,isInTown:false});
     placeQuoteMarkers(shop,dest);
   }catch(err){showQuoteError(err.message);}
   finally{setQuoteLoading(false);}
@@ -896,7 +903,7 @@ function showPricingSheet(){
   const date=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
   const cRows=CALGARY_ZONES.map(z=>`<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${getZoneColor(z)};vertical-align:middle;margin-right:6px;"></span>${z}</td><td>${ZONE_LABELS[z]}</td><td>$${shop.zonePrices[z]||0}</td><td>$${WS_INTOWN_BASE} + $${WS_EXTRA_PER_PIECE}/extra pc</td></tr>`).join('');
   const oRows=OUTER_ZONES.map(z=>`<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${getZoneColor(z)};vertical-align:middle;margin-right:6px;"></span>${z}</td><td>${ZONE_LABELS[z]}</td><td>$${shop.zonePrices[z]||0}</td><td>Zone rate + $${WS_EXTRA_PER_PIECE}/extra pc</td></tr>`).join('');
-  const tRows=NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(zonePriceFor(shop,t.zone));const note=flat!==null?'flat':'zone';return`<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${t.color};vertical-align:middle;margin-right:6px;"></span>${escapeHtml(t.name)}</td><td>${t.zone} (${note})</td><td>$${Number(price).toFixed(2)}</td><td>$${Number(price).toFixed(2)} + $${WS_EXTRA_PER_PIECE}/extra pc</td></tr>`;}).join('');
+  const tRows=NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(townBasePrice(shop,t));const note=flat!==null?'flat':'rate table';return`<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${t.color};vertical-align:middle;margin-right:6px;"></span>${escapeHtml(t.name)}</td><td>${t.zone} (${note})</td><td>$${Number(price).toFixed(2)}</td><td>$${Number(price).toFixed(2)} + $${WS_EXTRA_PER_PIECE}/extra pc</td></tr>`;}).join('');
 
   content.innerHTML=`
     <h2>Delivery pricing &mdash; ${escapeHtml(shop.name)}</h2>
@@ -928,14 +935,14 @@ function showPricingSheet(){
     'Rural/outer zones:',
     ...OUTER_ZONES.map(z=>`  ${z} (${ZONE_LABELS[z]}): $${shop.zonePrices[z]||0}`),
     'Named towns:',
-    ...NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(zonePriceFor(shop,t.zone));return`  ${t.name} (${t.zone}${flat!==null?' flat':' zone'}): $${Number(price).toFixed(2)}`;}),
+    ...NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(townBasePrice(shop,t));return`  ${t.name} (${t.code||t.zone}${flat!==null?' flat':' rate table'}): $${Number(price).toFixed(2)}`;}),
     '','WEDDINGS',`In Calgary (WED): $${WED_INTOWN_BASE} base + $${WED_EXTRA_PER_CASE} per additional case`,`Out of town (WEDO): zone rate + $${WED_EXTRA_PER_CASE} per additional case`,`Setup if required: $${WED_SETUP_RATE}/hr per person, 1 hour minimum`,'','SPECIAL EVENTS','Follow the wedding guidelines above (WED / WEDO, plus setup) and/or as quoted','','FUNERALS',`In Calgary: $${FUN_INTOWN_BASE} base + $${FUN_EXTRA_PER_PIECE} per additional piece`,`FUNO (Edenbrook, Choice Memorial Garden, Mountain View): $${FUN_OUT_BASE} base + $${FUN_EXTRA_PER_PIECE} per additional piece`,`Further out (Airdrie, Cochrane, Bragg Creek, Okotoks, Chestermere, etc.): zone rate + $${FUN_EXTRA_PER_PIECE} per additional piece`,
     '','WHOLESALE PRICES',
     `In-town: $${WS_INTOWN_BASE} base + $${WS_EXTRA_PER_PIECE} per additional piece`,
     `Out-of-town: zone rate + $${WS_EXTRA_PER_PIECE} per additional piece`,
     'Out-of-town zone rates:',
     ...OUTER_ZONES.map(z=>`  ${z} (${ZONE_LABELS[z]}): $${shop.zonePrices[z]||0} base`),
-    ...NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(zonePriceFor(shop,t.zone));return`  ${t.name}: $${Number(price).toFixed(2)} base`;})
+    ...NAMED_TOWNS.map(t=>{const flat=shop.townPrices&&shop.townPrices[t.name]!=null?shop.townPrices[t.name]:null;const price=flat!==null?flat:(townBasePrice(shop,t));return`  ${t.name}: $${Number(price).toFixed(2)} base`;})
   ].join('\n');
 
   document.getElementById('copySheetBtn').addEventListener('click',()=>{
