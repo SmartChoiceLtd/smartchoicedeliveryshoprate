@@ -1627,6 +1627,7 @@ async function submitDelivery() {
     quote_id: (activeQuote && deliveryType === 'events') ? activeQuote.id : '',
     wholesaler: document.getElementById('fWholesaler').value,
     source: 'driver_form',
+    stop_id: currentStopId || '',
     photo_base64: photoBase64
   };
   var tid = newTid(); logAct('submit_try', (payload.order_id || '') + ' ' + (payload.address || '').slice(0, 60), tid);
