@@ -198,17 +198,28 @@ function stopAddrKey(v) {
   const word = (head.match(/[a-z]{2,}/) || [''])[0].slice(0, 2);
   return digits ? digits + word : '';
 }
-async function clearMatchingStops(order, orderId) {
+async function clearMatchingStops(order, orderId, stopId) {
   try {
+    let cleared = 0;
+    // The driver form sends the id of the stop it was working on, so that exact stop is cleared first, whatever the
+    // name and address say. (Handoffs and manual edits are then caught by the name-and-address match below.)
+    const sid = String(stopId || '');
+    if (/^stop_\d+_[a-z0-9]+$/.test(sid)) {
+      const ss = getStore('flower-stops');
+      const st = await ss.get(sid, { type: 'json' }).catch(() => null);
+      if (st && st.status === 'pending') {
+        await ss.setJSON(sid, { ...st, status: 'fulfilled', fulfilled_at: new Date().toISOString(), order_id: st.order_id || order.order_id || null, linked_order: orderId, fulfilled_by: order.driver || null, auto_cleared: true });
+        cleared++;
+      }
+    }
     const nm = stopKey(order.name), ad = stopAddrKey(order.address);
-    if (!nm || !ad) return 0;
+    if (!nm || !ad) return cleared;
     const stopStore = getStore('flower-stops');
     const { blobs } = await stopStore.list();
     const cutoff = Date.now() - 3 * 86400000;
     const keys = blobs.map(b => b.key).filter(k => { const m = /^stop_(\d+)_/.exec(k); return !m || Number(m[1]) >= cutoff; });
     const stops = (await Promise.all(keys.map(k => stopStore.get(k, { type: 'json' }).catch(() => null)))).filter(Boolean);
     const shop = String(order.shop_code || '').toUpperCase();
-    let cleared = 0;
     for (const st of stops) {
       if (st.status !== 'pending') continue;
       if (!sameText(stopKey(st.name), nm) || stopAddrKey(st.address) !== ad) continue;
@@ -513,7 +524,7 @@ export default async (req) => {
     try {
       const store = getStore('flower-orders');
       await store.setJSON(orderId, order);
-      if (order.driver) await clearMatchingStops(order, orderId);
+      if (order.driver) { const n = await clearMatchingStops(order, orderId, body.stop_id); if (n) { order.stops_cleared = n; await store.setJSON(orderId, order); } }
       if (linkedQuote) { // count this delivery against the quote
         try {
           const qs = getStore('flower-event-quotes');
