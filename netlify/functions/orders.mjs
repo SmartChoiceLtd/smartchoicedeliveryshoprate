@@ -182,6 +182,45 @@ async function getShopLocation(shopCode) {
   }
 }
 
+
+// When a delivery is entered, clear the matching stop from every driver's route. A stop is "the same delivery" when the
+// recipient name and the street address both match and, if both carry a shop code, the shop matches too. Handoffs
+// (Driver A passes it to Driver B) and a failed "mark finished" call from the phone used to leave the stop on a route.
+// Looks only at stops from the last 3 days, never throws, and never blocks the order from being saved.
+function stopKey(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function sameText(a, b) { return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.includes(b) || b.includes(a)))); }
+// An address reduced to its street numbers plus the first two letters of the street name, so "2015-35 Street SE" and
+// "2015 35 St SE, Calgary, AB" give the same key. Needs a number to be usable.
+function stopAddrKey(v) {
+  const t = String(v || '').toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/^#\s*/, '');
+  const head = t.split(',')[0];
+  const digits = (head.match(/\d+/g) || []).join('');
+  const word = (head.match(/[a-z]{2,}/) || [''])[0].slice(0, 2);
+  return digits ? digits + word : '';
+}
+async function clearMatchingStops(order, orderId) {
+  try {
+    const nm = stopKey(order.name), ad = stopAddrKey(order.address);
+    if (!nm || !ad) return 0;
+    const stopStore = getStore('flower-stops');
+    const { blobs } = await stopStore.list();
+    const cutoff = Date.now() - 3 * 86400000;
+    const keys = blobs.map(b => b.key).filter(k => { const m = /^stop_(\d+)_/.exec(k); return !m || Number(m[1]) >= cutoff; });
+    const stops = (await Promise.all(keys.map(k => stopStore.get(k, { type: 'json' }).catch(() => null)))).filter(Boolean);
+    const shop = String(order.shop_code || '').toUpperCase();
+    let cleared = 0;
+    for (const st of stops) {
+      if (st.status !== 'pending') continue;
+      if (!sameText(stopKey(st.name), nm) || stopAddrKey(st.address) !== ad) continue;
+      const ss = String(st.shop_code || '').toUpperCase();
+      if (shop && ss && shop !== ss) continue;
+      await stopStore.setJSON(st.id, { ...st, status: 'fulfilled', fulfilled_at: new Date().toISOString(), order_id: st.order_id || order.order_id || null, linked_order: orderId, fulfilled_by: order.driver || null, auto_cleared: true });
+      cleared++;
+    }
+    return cleared;
+  } catch (e) { return 0; }
+}
+
 export default async (req) => {
   // Handle GET — list all orders. NOT auth-gated: this is shared with
   // driver-summary.html (driver-facing, no login system at all) in
@@ -474,6 +513,7 @@ export default async (req) => {
     try {
       const store = getStore('flower-orders');
       await store.setJSON(orderId, order);
+      if (order.driver) await clearMatchingStops(order, orderId);
       if (linkedQuote) { // count this delivery against the quote
         try {
           const qs = getStore('flower-event-quotes');
