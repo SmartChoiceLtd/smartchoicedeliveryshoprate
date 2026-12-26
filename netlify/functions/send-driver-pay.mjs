@@ -33,7 +33,18 @@ function fmtWeekEnd(weekEnd) {
   return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
 }
 
-const YTD_START_DATE = '2025-12-29';
+// Pay year = the year of the week-ending SUNDAY. It starts on the Monday of the week that ends on the
+// year's first Sunday (2026 started Mon 2025-12-29; 2027 starts Mon 2026-12-28). Works for any year.
+function payYearStart(weekEnd) {
+  const y = sundayOnOrAfter(weekEnd).slice(0, 4);
+  return addDaysIso(sundayOnOrAfter(y + '-01-01'), -6);
+}
+function payYearEnd(weekEnd) { // last Sunday of the pay year
+  const y = Number(sundayOnOrAfter(weekEnd).slice(0, 4));
+  return addDaysIso(sundayOnOrAfter((y + 1) + '-01-01'), -7);
+}
+// Legacy starting figures loaded without a through-date belong to the first pay year (2026).
+const LEGACY_BASELINE_YEAR_START = '2025-12-29';
 
 // The calendar day (YYYY-MM-DD) an order belongs to, whatever format its
 // date arrived in: ISO from the driver form, DD-Mon-YYYY / D/M/YYYY from
@@ -54,7 +65,7 @@ function orderIsoDate(o) {
 }
 
 // Year-to-date, as plainly as it can be defined: total pay = the sum of
-// every one of this driver's deliveries from YTD_START_DATE through the
+// every one of this driver's deliveries from the pay-year start through the
 // end of the pay week, deliveries = how many there are, average = pay /
 // deliveries. An order counts if its DELIVERY DATE is in range - not when
 // the record happened to be created - and this week's orders are always
@@ -141,7 +152,7 @@ async function getWeekData(we, cacheable) {
 // Weeks (Sundays) from the first YTD week through the week before the pay week.
 function priorWeekEnds(weekEnd) {
   const list = [];
-  let we = sundayOnOrAfter(YTD_START_DATE);
+  let we = sundayOnOrAfter(payYearStart(weekEnd));
   const last = addDaysIso(sundayOnOrAfter(weekEnd), -7);
   while (we <= last) { list.push(we); we = addDaysIso(we, 7); }
   return list;
@@ -165,15 +176,20 @@ async function computeYtd(driver, weekOrders, weekEnd) {
   }
   // The starting figure (ytd_start_pay / ytd_start_deliveries) already covers everything up to and
   // including ytd_through_date, so orders on or before that day are NOT counted again.
-  const counted = rows.filter(r => r[0] >= YTD_START_DATE && r[0] <= weekEnd && !(driver.ytd_through_date && r[0] <= driver.ytd_through_date));
+  const yStart = payYearStart(weekEnd), yEnd = payYearEnd(weekEnd);
+  // A starting figure only counts in the pay year its through-date falls in (no through-date = the 2026 load).
+  const useBaseline = driver.ytd_through_date
+    ? (driver.ytd_through_date >= yStart && driver.ytd_through_date <= yEnd)
+    : (yStart === LEGACY_BASELINE_YEAR_START);
+  const counted = rows.filter(r => r[0] >= yStart && r[0] <= weekEnd && !(useBaseline && driver.ytd_through_date && r[0] <= driver.ytd_through_date));
   const days = counted.map(r => r[0]).sort();
   const ordersPay = counted.reduce((sum, r) => sum + r[1], 0);
-  const baselinePay = parseFloat(driver.ytd_start_pay) || 0;
-  const baselineDel = parseInt(driver.ytd_start_deliveries) || 0;
+  const baselinePay = useBaseline ? (parseFloat(driver.ytd_start_pay) || 0) : 0;
+  const baselineDel = useBaseline ? (parseInt(driver.ytd_start_deliveries) || 0) : 0;
   const totalPay = baselinePay + ordersPay;
   const totalDel = baselineDel + counted.length;
   return {
-    baseline: { pay: baselinePay, deliveries: baselineDel, through_date: driver.ytd_through_date || null },
+    baseline: { pay: baselinePay, deliveries: baselineDel, through_date: useBaseline ? (driver.ytd_through_date || null) : null },
     orders: {
       pay: ordersPay,
       deliveries: counted.length,
@@ -262,7 +278,7 @@ async function buildPayStatementHtml(driver, orders, weekEnd, rates, payDate) {
       </table>
     </div>
     <div style="background:#EAF4EA;border:1px solid #A8CFA8;border-radius:8px;padding:14px 20px;margin-bottom:16px;">
-      <div style="font-size:11px;font-weight:700;color:#2C6B2C;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Year to Date — Dec 29, 2025</div>
+      <div style="font-size:11px;font-weight:700;color:#2C6B2C;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Year to Date — ${fmtWeekEnd(payYearStart(weekEnd))}</div>
       <table style="width:100%;border-collapse:collapse;">
         <tr>
           <td style="text-align:center;padding:6px 4px;" colspan="2">
@@ -523,7 +539,7 @@ export default async (req) => {
     if (dbg === 'baseline') {
       return json({
         driver: driverCode,
-        ytd_start_date: YTD_START_DATE,
+        ytd_start_date: payYearStart(weekEnd),
         ytd_start_pay: driver.ytd_start_pay ?? null,
         ytd_start_deliveries: driver.ytd_start_deliveries ?? null,
         ytd_through_date: driver.ytd_through_date ?? null,
@@ -534,7 +550,7 @@ export default async (req) => {
     if (dbg === 'ytd') {
       const t0 = Date.now();
       const ytd = await computeYtd(driver, null, weekEnd);
-      return json({ driver: driverCode, week_end: weekEnd, ytd_start_date: YTD_START_DATE, ytd, took_ms: Date.now() - t0,
+      return json({ driver: driverCode, week_end: weekEnd, ytd_start_date: payYearStart(weekEnd), ytd, took_ms: Date.now() - t0,
         note: 'ytd.total = ytd.baseline + ytd.orders. avg = total.pay / total.deliveries.' });
     }
 
@@ -555,7 +571,7 @@ export default async (req) => {
         driver: driverCode,
         week_end: weekEnd,
         week: { pay: weekPay, deliveries: orders.length, avg: orders.length ? weekPay / orders.length : 0 },
-        ytd_start_date: YTD_START_DATE,
+        ytd_start_date: payYearStart(weekEnd),
         ytd,
         note: 'ytd.total = ytd.baseline + ytd.orders. avg = total.pay / total.deliveries.'
       });
