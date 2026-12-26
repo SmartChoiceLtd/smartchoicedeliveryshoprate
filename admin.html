@@ -45,6 +45,7 @@ tr.inactive td{color:var(--ink-soft);}
 <body>
 <div class="topbar">
   <h1>Admin Panel</h1>
+  <a href="/hub.html">&larr; Hub</a>
   <a href="/">Quote tool</a>
   <a href="/orders">Orders</a>
   <a href="#" onclick="fetch('/api/auth?action=logout',{method:'POST'}).finally(function(){window.location.href='/login.html';});return false;">Log Out</a>
