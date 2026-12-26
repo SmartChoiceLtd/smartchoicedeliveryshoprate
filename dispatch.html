@@ -395,6 +395,8 @@ fetch('/api/auth?action=check').then(function(r){return r.json();}).then(functio
   if(!d.authenticated){location.href='/login.html?redirect='+encodeURIComponent(location.pathname);return;}
   wireRoster(); loadShops().then(function(){ if(loadFromRequests()) rank(); }); rosterCall().then(function(){ return loadBoard(); }).catch(function(){ loadBoard(); }); loadOffers();
   setInterval(function(){ if(!document.hidden){ rosterCall().then(loadBoard).catch(function(){}); loadOffers(); } },90000);
+  // Keep Dispatch open in its own tab: the moment you switch back to it, it refreshes instead of waiting for the next cycle.
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden){ rosterCall().then(loadBoard).catch(function(){}); loadOffers(); } });
 }).catch(function(){location.href='/login.html?redirect='+encodeURIComponent(location.pathname);});
 </script>
 </body>
