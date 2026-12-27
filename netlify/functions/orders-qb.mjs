@@ -270,10 +270,14 @@ var startStr = new Date(new Date(weekEnd + 'T12:00:00').getTime() - 6*24*60*60*1
         amount = parseFloat(o.shop_pay) || 0;
       } else {
         // Calculate from rate table
-        var r = rates[zone] || {};
+        // Same rate the shop statement uses: the rate saved on the order, else the current rate table.
+        var r = o.rate_snapshot || rates[zone] || {};
         var srate = r.srate || DEFAULT_SRATE[zone] || 0;
         var sratex = r.sratex || DEFAULT_SRATEX[zone] || 0;
+        // RURALKM and WRU are base + per-km x driving km, as on the shop statement.
+        if ((zone === 'RURALKM' || zone === 'WRU') && o.distance_km != null) srate += (parseFloat(r.sperkm) || 0) * (parseFloat(o.distance_km) || 0);
         amount = BAKERY_TIERS[zone] ? (pieces > BAKERY_TIERS[zone].upTo ? BAKERY_TIERS[zone].over : srate) : srate + (pieces - 1) * sratex;
+        amount = Math.round(amount * 100) / 100;
       }
 
       // Christmas greens upcharge (a quoted delivery's price already includes everything).
